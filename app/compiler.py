@@ -230,7 +230,7 @@ EMPTY_PHRASES = [
 
 # a bare enum word never starts a clause: ', and the amount is ...' after a list is a new condition
 LIST_ITEM = (rf"(?:⟦q\d+⟧|{NUM}|true|false|null|the\s+number\s+{NUM}|the\s+string\s+⟦q\d+⟧|"
-             r"(?<![a-z0-9_+\-])(?!(?:and|or|the|it|its|this|that|a|an|either|both|any|all|not|whether|if|when|no|what|how|in)\b)"
+             r"(?<![a-z0-9_+\-])(?!(?:and|or|the|it|its|this|that|a|an|either|both|any|all|not|whether|if|when|no|what|how|in|these|following)\b)"
              r"[a-z0-9_+\-]+)")
 LIST_INTRO = (r"\b(?:(?:is|are|was|were)\s+(?:not\s+)?(?:any\s+)?(?:one|none)\s+of|contains?\s+any\s+of|(?:is|are)\s+in\b|"
               r"(?:is|are)\s+not\s+in\b|matches\s+any\s+of)"
@@ -252,6 +252,7 @@ PHRASE_JOIN = [
     # "and" inside a definition is not a conjunction of conditions
     (re.compile(r"\b(the\s+(?:larger|greater|bigger|higher|smaller|lower)\s+of\s+\S+)\s+and\b"), r"\1 /"),
     (re.compile(r"\band\s+(divid(?:ing|ed)\b)"), r"/ \1"),
+    (re.compile(r"\band\s+(whose)\b"), r"/ \1"),  # "whose amount is ... and whose time is ...": one feature
     (re.compile(r"\b(the\s+customer)\s+and\s+(?:the\s+)?(payee)\b"), r"\1 / \2"),
     (re.compile(r"\bexpat(?:riate)?\s+famil(?:y|ies)\b"), "expat_family"),
     (re.compile(r"\b(logged|signed)\s+in\s+or\s+((?:made|sent)\s+)?(transfers?)\b"), r"\1 in / \2\3"),
@@ -867,14 +868,24 @@ def _agg(p: str) -> str | None:
     return None
 
 
+def _amount_filter(p: str, n: int) -> bool:
+    """n filters the counted events unless it is the comparison threshold ("... is at least 100")."""
+    for m in re.finditer(rf"\b{n}\b", p):
+        pre = re.sub(r"(?:(?:at\s+(?:least|most)|no\s+(?:more|less)\s+than|more\s+than|less\s+than|the\s+number)\s*)+$", "",
+                     p[:m.start()].rstrip()).rstrip()
+        if not re.search(r"\b(?:is|was|are|equals)$", pre) or re.search(r"\bamounts?\s+(?:is|was|are|equals)$", pre):
+            return True
+    return False
+
+
 def _filter(p: str) -> str | None:
     if re.search(r"fail|unsuccessful|wrong\s+password", p):
         return "failed"
     if re.search(r"\bsuccessful(?:ly)?\b|\bsucceeded\b|\bworked\b", p):
         return "successful"
-    if re.search(r"\b10000\b", p):
+    if _amount_filter(p, 10000):
         return "amount>=10000"
-    if re.search(r"\b100\b", p):
+    if _amount_filter(p, 100):
         return "amount<=100"
     if re.search(r"⟦missing⟧|first\s+payment\s+date|never\s+(?:been\s+)?paid|new\s+payees?|not\s+paid\s+before|first[\s-]time\s+payees?|"
                  r"payees?\s+(?:they|the\s+customer|this\s+customer)\s+(?:had|has)\s+never", p):
@@ -940,6 +951,10 @@ def resolve_fact(full: str, p: str) -> str:
     if re.search(r"\bhour\b|o'clock|\bclock\b", f):
         return "txn.hour"
     if re.search(r"\bhome\b|\busual\s+(?:city|district|place|area|location)|usually\s+based|is\s+usually\s+(?:based|located)", f):
+        if re.search(r"\bwhether\b", f):
+            return "txn.geo_is_home"
+        if re.match(r"\s*(?:the\s+)?(?:customer's|customers'|their)\s+(?:usual|home)\b", f):
+            return "event.customer.home_geo"  # the profile field itself is the subject
         if re.search(r'"', f) or re.search(r"home\s+(?:city|district|geo)\s+(?:is|equals)|customer's\s+home\s+(?:city|district)"
                                            r"\s+(?:is|equals)", f):
             return "event.customer.home_geo"
@@ -1088,6 +1103,8 @@ def _match_feature(f: str, p: str, w: int | None, kinds: set[str]) -> str | None
     # a description that fits no defined feature (wrong kinds or wrong measure) reads a missing fact (§1.6 item 5)
     if not sc[2]:
         return None
+    if flt == "successful" and best.filter_desc != flt:
+        return None  # e.g. successful logins in 45 minutes: no such feature
     if not sc[0] and not (sc[3] > 0 and sc[4]):
         return None
     return best.name

@@ -87,6 +87,8 @@ Built with AI assistance, disclosed honestly:
 
 - **Claude Code (Claude Opus)** wrote the service and tests under my direction, and ran builds, tests and deploys.
 - **OpenAI Codex CLI** was used as an independent second opinion: it generated an English-rule test corpus from the
-  official documents (reviewed before use — AI-written expectations are not ground truth) and performed a read-only
-  code review against the specification.
+  official documents (reviewed before use — AI-written expectations are not ground truth). A read-only Codex audit
+  of the release candidate reported nine reproducible defects (list parsing, typed event lists, feature
+  matching, home-city facts, duplicate fingerprints, account ownership); each was checked against the
+  specification, fixed by Claude Code, and kept as a regression test (`tests/test_codex_repro.py`).
 - The running service uses **no AI at runtime**: the compiler is deterministic, rule-based code.

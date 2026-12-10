@@ -18,6 +18,7 @@ class Night:
     def __init__(self, config: dict):
         self.config = config
         self.available: dict[str, int] = {a["account_id"]: a["balance"] for a in config["accounts"]}
+        self.owner: dict[str, str] = {a["account_id"]: a["customer_id"] for a in config["accounts"]}
         self.frozen: set[str] = set()
         self.holds: dict[int, dict] = {}  # seq -> open hold {account, amount, receiver}
         self.decisions: dict[int, dict] = {}  # seq -> processed event + final decision

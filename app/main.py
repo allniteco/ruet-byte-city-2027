@@ -50,10 +50,15 @@ async def decide(request: Request) -> Response:
                 raise ApiError(400, "UNKNOWN_ACCOUNT")
             if event.get("rail") == "INTERNAL" and event["counterparty"]["account_id"] not in accounts:
                 raise ApiError(400, "UNKNOWN_ACCOUNT")
+            # §7.4: account_id is always the event customer's account; INTERNAL pays another A- account
+            if session.night.owner[event["account_id"]] != event["customer"]["id"]:
+                raise ApiError(400, "INVALID_FIELD")
+            if event.get("rail") == "INTERNAL" and event["counterparty"]["account_id"] == event["account_id"]:
+                raise ApiError(400, "INVALID_FIELD")
     except ApiError as err:
         return _json(err.status, {"error": err.code})
 
-    fp = fingerprint(obj)
+    fp = fingerprint(event)  # normalized: unlisted fields are ignored (§7.2), received_at excluded
     if session is None:
         session = registry.start(sid, fp, event)
     status, body = await wait(session.submit(seq, fp, event))
