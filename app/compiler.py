@@ -251,7 +251,7 @@ PHRASE_JOIN = [
     (re.compile(r"\band\s+(divid(?:ing|ed)\b)"), r"/ \1"),
     (re.compile(r"\b(the\s+customer)\s+and\s+(?:the\s+)?(payee)\b"), r"\1 / \2"),
     (re.compile(r"\bexpat(?:riate)?\s+famil(?:y|ies)\b"), "expat_family"),
-    (re.compile(r"\b(logged|signed)\s+in\s+or\s+(made\s+)?(transfers?)\b"), r"\1 in / \2\3"),
+    (re.compile(r"\b(logged|signed)\s+in\s+or\s+((?:made|sent)\s+)?(transfers?)\b"), r"\1 in / \2\3"),
     (re.compile(r",\s*(?:and\s+)?(?:if|when|where|provided\s+that)\s+"), " and "),
     (re.compile(r"\bis\s+missing\s+or\s+(?:is\s+)?null\b|\bmissing\s+or\s+null\b"), " ⟦missing⟧ "),
     (re.compile(r"\bor\s+(more|less|greater|fewer|higher|lower|above|older|younger|longer|earlier|later)\b"),
@@ -420,10 +420,10 @@ def _intro_start(head: list[str]) -> int:
 
 def _top_level(toks: list[str], idx: int) -> bool:
     stack: list[str] = []
-    for t in toks[:idx]:
-        if t == "both":
+    for i, t in enumerate(toks[:idx]):
+        if t == "both" and _opens_group(toks, i):
             stack.append("and")
-        elif t == "either":
+        elif t == "either" and _opens_group(toks, i):
             stack.append("or")
         elif stack and t == stack[-1]:
             stack.pop()
@@ -472,7 +472,7 @@ def _split_top(toks: list[str]) -> tuple[list[list[str]], str | None]:
 
 def _opens_group(toks: list[str], i: int) -> bool:
     nxt = toks[i + 1] if i + 1 < len(toks) else ""
-    return nxt not in ("of", ",", ":")
+    return nxt not in ("of", ",", ":", "true", "met", "hold", "apply", "matter")  # "are both true:" opens nothing
 
 
 def _find_match(toks: list[str], start: int, want: str) -> int | None:
@@ -533,6 +533,10 @@ FILTER_PREFIX = re.compile(r"\b(?:of|worth|each|whose\s+amount\s+is|with\s+an?\s
                            r"each\s+of|each\s+for|apiece|valued\s+at|with\s+amounts?\s+of)\s*$")
 
 
+STRONG_FILTER_PREFIX = re.compile(r"\b(?:of|worth|each|whose\s+amount\s+is|with\s+an?\s+amount\s+of|amounting\s+to|"
+                                  r"valued\s+at|with\s+amounts?\s+of)\s*$")
+
+
 class LeafReader:
     def __init__(self, s: str, text: str, lits: list[str], slots: dict):
         self.s = s  # with slot tokens
@@ -549,7 +553,7 @@ class LeafReader:
         d = self._read()
         v = d.get("value")
         strish = isinstance(v, str) or (isinstance(v, list) and v and all(isinstance(x, str) for x in v))
-        if d["fact"] == "txn.geo_is_home" and strish:
+        if d["fact"] == "txn.geo_is_home" and strish and "whether" not in self.text:
             d["fact"] = "event.customer.home_geo"  # a place name compared: the home city itself
         return d
 
@@ -598,6 +602,8 @@ class LeafReader:
             found = _dedupe_overlaps(found)
             if len(found) > 1:
                 keep = [f for f in found if not FILTER_PREFIX.search(s[:f[0]])]
+                if not keep:  # "used for 2 or more ... of at least 10000 each": "of" marks the filter, "for" does not
+                    keep = [f for f in found if not STRONG_FILTER_PREFIX.search(s[:f[0]])]
                 found = keep or found
             a, b, op, n, _ = found[-1]
             if op in ("gte",) and re.search(r"\baged?\b", s) and not re.search(r"account\s+age|days", s):
@@ -1076,6 +1082,9 @@ def _match_feature(f: str, p: str, w: int | None, kinds: set[str]) -> str | None
     cands.sort(key=score, reverse=True)
     best = cands[0]
     sc = score(best)
-    if not sc[0] and sc[3] == 0:
+    # a description that fits no defined feature (wrong kinds or wrong measure) reads a missing fact (§1.6 item 5)
+    if not sc[2]:
+        return None
+    if not sc[0] and not (sc[3] > 0 and sc[4]):
         return None
     return best.name
