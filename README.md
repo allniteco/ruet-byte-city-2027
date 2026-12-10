@@ -85,6 +85,8 @@ service is not connected to GitHub, so pushes do not deploy.
 
 Built with AI assistance, disclosed honestly:
 
+- **ChatGPT** contributed the requirements analysis of the official documents and the overall technical strategy
+  (stack choice, priorities across the scoring dimensions, deployment and submission plan).
 - **Claude Code (Claude Opus)** wrote the service and tests under my direction, and ran builds, tests and deploys.
 - **OpenAI Codex CLI** was used as an independent second opinion: it generated an English-rule test corpus from the
   official documents (reviewed before use — AI-written expectations are not ground truth). A read-only Codex audit
