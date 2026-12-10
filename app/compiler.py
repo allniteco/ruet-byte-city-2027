@@ -249,14 +249,14 @@ class Parser:
         s = " " + s + " "
         for rx, tok in EMPTY_PHRASES:
             s = rx.sub(lambda m, t=tok: " " + t + " ", s)
+        s = EXCL.sub(" ⟦excl⟧ ", s)  # before INCL: "not counting this one" contains "counting this one"
         s = INCL.sub(" ⟦incl⟧ ", s)
-        s = EXCL.sub(" ⟦excl⟧ ", s)
         # parentheses: atomic for splitting, read again for the leaf
         s = re.sub(r"\(([^()]*)\)", lambda m: self._slot("p", None, m.group(1)), s)
         s = KIND_LIST.sub(lambda m: self._slot("k", None, m.group(0)), s)
         for rx, rep in PHRASE_JOIN:
             s = rx.sub(rep, s)
-        s = LIST_RE.sub(lambda m: m.group(1) + self._slot("l", self._list_values(m.group(2)), m.group(2)), s)
+        s = LIST_RE.sub(lambda m: m.group(1).replace(":", " ") + self._slot("l", self._list_values(m.group(2)), m.group(2)), s)
         s = re.sub(r"\s+", " ", s).strip()
         toks = re.findall(r"⟦[^⟧]+⟧|[^\s,;:.]+|[,;:]|\.(?=\s|$)", s)
         return self.parse(toks, 0)
@@ -441,6 +441,8 @@ def _split_items(toks: list[str]) -> list[list[str]]:
             stack.pop()
             cur.append(t)
             continue
+        if t == ":" and not stack:
+            stack.append(":")  # a nested colon group runs to the end of the list
         if not stack and (t in (",", ";") or (t in ("and", "or") and cur)):
             if cur:
                 items.append(cur)
@@ -482,6 +484,14 @@ class LeafReader:
         return self.lits[int(m.group(1))] if m else None
 
     def read(self) -> dict:
+        d = self._read()
+        v = d.get("value")
+        strish = isinstance(v, str) or (isinstance(v, list) and v and all(isinstance(x, str) for x in v))
+        if d["fact"] == "txn.geo_is_home" and strish:
+            d["fact"] = "event.customer.home_geo"  # a place name compared: the home city itself
+        return d
+
+    def _read(self) -> dict:
         s = self.s
         if "⟦emptyin⟧" in s:
             return self._leaf(s.replace("⟦emptyin⟧", ""), "in", [])
@@ -553,7 +563,10 @@ class LeafReader:
         return self._implicit(s)
 
     def _leaf(self, phrase: str, op: str, value: Any) -> dict:
-        return {"fact": self._fact(phrase, op), "op": op, "value": value}
+        d = {"fact": self._fact(phrase, op), "op": op, "value": value}
+        if op == "is_missing":
+            del d["value"]
+        return d
 
     def _value(self, raw: str, fact: str) -> Any:
         raw = raw.strip().rstrip(".,;")
@@ -620,6 +633,8 @@ class LeafReader:
     def _expand_str(self, s: str) -> str:
         def rep(m: re.Match) -> str:
             k = m.group(1)
+            if k in ("incl", "excl", "cmp", "missing"):
+                return m.group(0)
             if k in self.slots:
                 return " " + str(self.slots[k][1]) + " "
             if k.startswith("q"):
