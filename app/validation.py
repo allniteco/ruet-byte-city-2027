@@ -191,8 +191,9 @@ def parse_envelope(obj: dict) -> tuple[str, int, str]:
     etype = o.req("type")
     if not isinstance(etype, str):
         raise bad("INVALID_FIELD")
-    o.ts("ts")
-    o.ts("received_at")
+    t = parse_ts(o.ts("ts"))
+    if parse_ts(o.ts("received_at")) < t:
+        raise bad("INVALID_FIELD")  # §7.2: received_at is never earlier than ts
     if etype not in EVENT_TYPES:
         raise bad("UNKNOWN_TYPE")
     return sid, seq, etype

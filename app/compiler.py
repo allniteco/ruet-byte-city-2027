@@ -37,7 +37,7 @@ def compile_ruleset(ruleset: dict) -> dict | None:
             continue
         try:
             body = compile_text(r["text"])
-        except CompileError:
+        except Exception:  # noqa: BLE001 - any failure to read a text is a compile failure (422), never a 500
             return None
         out.append({"id": r["id"], "priority": r["priority"], **body})
     out.sort(key=lambda r: (r["priority"], r["id"]))
@@ -625,6 +625,15 @@ class LeafReader:
             fact = self._fact(s[:m.start()], "eq")
             return {"fact": fact, "op": "eq", "value": self._value(m.group("v"), fact)}
 
+        # "the rail is INTERNAL": a bare published enum value
+        m = re.search(r"\b(?:is|was|equals)\s+(?P<v>[a-z0-9_+\-]+)\s*$", s)
+        if m:
+            fact = self._fact(s[:m.start()], "eq")
+            if fact in ENUMS or fact in ("event.customer.segment", "event.customer.age_band"):
+                v = _enum_value(fact, m.group("v"))
+                if v is not None and v in ENUM_VALUES.get(fact, ()):
+                    return {"fact": fact, "op": "eq", "value": v}
+
         # implicit forms: enums said in words, booleans said as statements
         return self._implicit(s)
 
@@ -752,6 +761,15 @@ ENUMS = {
     "event.rail": {"npsb": "NPSB", "beftn": "BEFTN", "rtgs": "RTGS", "internal": "INTERNAL"},
     "event.entry_mode": {"online": "ONLINE", "pos": "POS", "point of sale": "POS", "in person": "POS"},
     "event.verdict": {"fraud": "FRAUD", "legit": "LEGIT", "legitimate": "LEGIT"},
+}
+
+
+ENUM_VALUES = {
+    "event.rail": {"NPSB", "BEFTN", "RTGS", "INTERNAL"},
+    "event.entry_mode": {"ONLINE", "POS"},
+    "event.verdict": {"FRAUD", "LEGIT"},
+    "event.customer.segment": {"STUDENT", "SALARIED", "BUSINESS", "ELDERLY", "EXPAT_FAMILY", "GENERAL"},
+    "event.customer.age_band": {"18-25", "26-35", "36-45", "46-59", "60+"},
 }
 
 
