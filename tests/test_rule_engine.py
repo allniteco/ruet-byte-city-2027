@@ -22,7 +22,7 @@ def test_priority_then_id_codepoint_order_and_stop(client):
         code, b = await post(client, transfer("E1", 2, 1, amount=5000))
         assert b["matched_rules"] == ["B", "b", "a"]  # "B" < "b" by code point; stop after "a"
         assert b["decision"] == "DECLINE"
-        assert b["reason_codes"] == ["MULE_ACTIVITY", "CARD_TESTING"]
+        assert b["reason_codes"] == ["CARD_TESTING"]  # only the DECLINE rule's reason (organizer clarification)
     run(go())
 
 

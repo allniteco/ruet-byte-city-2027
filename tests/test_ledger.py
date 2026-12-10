@@ -116,7 +116,7 @@ def test_multiple_matches_priority_ties_stop_disabled(client):
         st, b = await post(client, transfer("M", 2, 1, amount=100))
         assert b["matched_rules"] == ["A", "B", "C"]
         assert b["decision"] == "DECLINE" and b["actions"] == []  # D never evaluated: no freeze
-        assert b["reason_codes"] == ["CARD_TESTING", "MULE_ACTIVITY"]
+        assert b["reason_codes"] == ["MULE_ACTIVITY"]  # only the DECLINE rule's reason (organizer clarification)
         assert "account.balance" not in b["facts"]  # disabled rule's facts are not echoed
     run(go())
 

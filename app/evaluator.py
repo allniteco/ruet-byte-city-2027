@@ -77,9 +77,9 @@ def facts_read(cond: dict) -> list[str]:
 def aggregate(matched: list[dict], default: dict) -> tuple[str, list[str]]:
     """Final decision and reason codes from the matched compiled rules (evaluation order).
 
-    ASSUMPTION (not stated in the pack): the strongest decision wins (DECLINE > HOLD > APPROVE);
-    reason codes are the matched rules' reasons in evaluation order, de-duplicated, with NONE
-    dropped when a fraud reason is present. Kept in one place so it can be swapped.
+    Organizer clarification: the strictest decision wins (DECLINE > HOLD > APPROVE); reason codes are
+    the reasons of the matched rules that produced that decision, in evaluation order, de-duplicated,
+    with NONE dropped when another reason is present.
     """
     if not matched:
         return default["decision"], [default["reason"]]
@@ -87,7 +87,7 @@ def aggregate(matched: list[dict], default: dict) -> tuple[str, list[str]]:
     reasons: list[str] = []
     for r in matched:
         rc = r["then"]["reason"]
-        if rc not in reasons:
+        if r["then"]["decision"] == decision and rc not in reasons:
             reasons.append(rc)
     if len(reasons) > 1 and "NONE" in reasons:
         reasons.remove("NONE")

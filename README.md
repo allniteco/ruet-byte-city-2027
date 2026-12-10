@@ -38,14 +38,17 @@ app/features.py    keyword table: event fields, built-ins, windowed history feat
   `RULES_UPDATE` keeps the previous ruleset).
 - **Evaluation.** Enabled rules in `(priority, id)` order; strict types (booleans are not numbers); stop only when a
   stop rule matches. Facts reported are every fact read by all enabled rules, excluding `event.*`. Conflicting
-  matches resolve to the strongest decision with de-duplicated reasons (`aggregate()` in `evaluator.py`).
+  matches resolve to the strictest decision; reason codes come only from the matched rules with that decision,
+  de-duplicated, NONE dropped when another reason exists (`aggregate()` in `evaluator.py`).
 - **Features.** History is indexed by key (account, customer, card, device, payee); window queries bisect on the
   window start, so per-event cost stays flat over the night. Integer arithmetic only; Dhaka time for hours/dates.
 
 ## Assumptions (where the statement left room)
 
-- Conflicting rule outcomes: the strongest decision (DECLINE > HOLD > APPROVE) wins.
-- `received_at` is excluded from the duplicate fingerprint (a retry is the same event).
+- Conflicting rule outcomes (organizer clarification): the strictest decision (DECLINE > HOLD > APPROVE) wins, and
+  reason codes are only those of the matched rules producing it.
+- Duplicates (organizer clarification): same session_id, seq and payload; only `received_at` may differ, so it is
+  excluded from the fingerprint.
 - A `SESSION_START` for a new session with `seq` other than 1 is `INVALID_FIELD`.
 - Fields not documented for an event type are ignored.
 
@@ -86,7 +89,8 @@ service is not connected to GitHub, so pushes do not deploy.
 Built with AI assistance, disclosed honestly:
 
 - **ChatGPT** contributed the requirements analysis of the official documents and the overall technical strategy
-  (stack choice, priorities across the scoring dimensions, deployment and submission plan).
+  (stack choice, priorities across the scoring dimensions, deployment and submission plan). Its output was
+  guidance only: it wrote no code in this repository.
 - **Claude Code (Claude Opus)** wrote the service and tests under my direction, and ran builds, tests and deploys.
 - **OpenAI Codex CLI** was used as an independent second opinion: it generated an English-rule test corpus from the
   official documents (reviewed before use — AI-written expectations are not ground truth). A read-only Codex audit
