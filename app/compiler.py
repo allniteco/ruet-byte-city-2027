@@ -228,7 +228,10 @@ EMPTY_PHRASES = [
      "⟦emptynotin⟧"),
 ]
 
-LIST_ITEM = rf"(?:⟦q\d+⟧|{NUM}|true|false|null|the\s+number\s+{NUM}|the\s+string\s+⟦q\d+⟧|[a-z0-9_+\-]+)"
+# a bare enum word never starts a clause: ', and the amount is ...' after a list is a new condition
+LIST_ITEM = (rf"(?:⟦q\d+⟧|{NUM}|true|false|null|the\s+number\s+{NUM}|the\s+string\s+⟦q\d+⟧|"
+             r"(?<![a-z0-9_+\-])(?!(?:and|or|the|it|its|this|that|a|an|either|both|any|all|not|whether|if|when|no|what|how|in)\b)"
+             r"[a-z0-9_+\-]+)")
 LIST_INTRO = (r"\b(?:(?:is|are|was|were)\s+(?:not\s+)?(?:any\s+)?(?:one|none)\s+of|contains?\s+any\s+of|(?:is|are)\s+in\b|"
               r"(?:is|are)\s+not\s+in\b|matches\s+any\s+of)"
               r"(?:\s+(?:these|the\s+following|the\s+values|the\s+words|the\s+list))?(?:\s*,?\s*ignoring\s+case)?\s*:?\s*")
